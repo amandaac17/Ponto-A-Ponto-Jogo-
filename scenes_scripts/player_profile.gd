@@ -51,7 +51,7 @@ func _on_ok_pressed():
 	# Salva perfil local
 	Global.my_name = p_name
 	Global.my_color = selected_color
-	Global.my_color_hex = selected_color.to_html(false) # "#RRGGBB"
+	Global.my_color_hex = "#" + selected_color.to_html(false) # "#RRGGBB"
 	print("[PLAYER_PROFILE] Perfil salvo:", p_name, " HEX:", Global.my_color_hex)
 	
 

@@ -182,7 +182,6 @@ func _players_list_to_dict(list_data: Array) -> Dictionary:
 	return d
 
 
-
 #-------------------------
 # Conexões
 #------------------------
