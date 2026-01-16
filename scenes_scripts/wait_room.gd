@@ -20,7 +20,9 @@ func _ready():
 	else:
 		room_ocupancy_label.text = "Aguardando jogadores..."
 		room_label.text = "Sala: " + str(Global.room_id if Global.room_id != "" else "--")
-
+	
+	if Global.is_game_started:
+		_on_start_game() #se o sinal de game started foi exibido antes da wait room existir
 
 func _on_room_update(room_data: Dictionary):
 	room_label.text = "Sala: " + room_data.get("room_id", "--")

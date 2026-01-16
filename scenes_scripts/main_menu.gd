@@ -9,10 +9,13 @@ extends TextureRect
 
 
 func _ready():
+	
+	
 	var host := _get_arg_str("--host", "127.0.0.1")
 	var port := _get_arg_int("--port", 8080)
 
 	print("[MainMenu] pedindo conexão via ClientLogic -> ", host, ":", port)
+	
 	ClientLogic.connect_with_retry(host, port)
 
 

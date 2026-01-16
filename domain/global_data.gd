@@ -7,6 +7,8 @@ signal ui_event_pushed (event:Dictionary)  #sinal para enviar eventos para UI
 var _ui_queue: Array[Dictionary] = []   # fila se eventos para a UI
 
 
+var is_game_started = false 
+
 var flag = ""
 var selected_room_id = ""
 var server_id: int = 1

@@ -22,7 +22,7 @@ var token_owner: int = -1               #
 var server_offset_ms: int = 0
 
 
-var _did_emit_game_started := false
+var _did_emit_game_started := false  #Serve para garantir que o client Logic não envie o sinal duas vezes.
 
 # Variáveis paraconexão/reconexão
 var _connect_retry_count := 0
@@ -108,6 +108,8 @@ func _on_room_updated(new_room_data: Dictionary) -> void:
 func _on_game_started() -> void:
 	if _did_emit_game_started: return
 	_did_emit_game_started = true
+	Global.is_game_started = true
+	
 	game_started.emit()
 
 
@@ -119,6 +121,8 @@ func _on_move_received(move_data: Dictionary) -> void:
 func _on_game_over(payload: Dictionary) -> void:
 	Global.last_game_result = payload
 	game_over.emit(payload)
+	_did_emit_game_started = false
+	Global.is_game_started = false
 	
 func _on_room_list_updated(list_of_rooms:Array) -> void:
 	#Envia a lista atualizada de salas para a UI, precisa disso para a cena JoinRoom, para aparecer as salas lá
