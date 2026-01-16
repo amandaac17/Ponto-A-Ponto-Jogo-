@@ -10,6 +10,10 @@ var rooms: Dictionary = {}    # {room_id(String): RoomState}
 var peer_to_room: Dictionary = {}  # Atalho mais rápido entre salas e jogadores, peer_id(int): room_id (String) }
 var turn_timer_gen: Dictionary = {} # { room_id: int }
 
+
+	
+
+
 # Cores disponíveis
 const AVAILABLE_COLORS: Array[String] = [
 	"#FB5677",
@@ -129,6 +133,10 @@ func _on_peer_disconnected(id: int):
 # ---- Lógica da Sala ----
 
 func handle_create_room(payload: Dictionary, sender_id: int) -> void:
+	if not players.has(sender_id):
+		players[sender_id] = RoomState.PlayerState.new(sender_id, "Aguardando...", "", "#FFFFFF")
+
+	
 	print("[SERVIDOR] PEDIDO DE CRIAÇÃO DE SALA RECEBIDO. PAYLOAD: ", payload)
 
 	var r_id := str(payload.get("room_id", "ERRO_SEM_NOME"))
@@ -136,15 +144,9 @@ func handle_create_room(payload: Dictionary, sender_id: int) -> void:
 	var board_size := int(payload.get("board_size", 0))
 	var player_name := str(payload.get("player_name", ""))
 	var player_color = payload.get("player_color", payload.get("color", "#FFFFFF"))
+	player_color = _normalize_color(player_color)
 
-	# Normaliza tudo para HEX "#RRGGBB"
-	if typeof(player_color) == TYPE_COLOR:
-		player_color = (player_color as Color).to_html()
-	elif typeof(player_color) == TYPE_ARRAY and player_color.size() >= 3:
-		var a = float(player_color[3]) if player_color.size() >= 4 else 1.0
-		player_color = Color(float(player_color[0]), float(player_color[1]), float(player_color[2]), a).to_html()
-	elif typeof(player_color) != TYPE_STRING:
-		player_color = "#FFFFFF"
+
 
 	if r_id == "ERRO_SEM_NOME" or target_player_count <= 0 or board_size <= 0:
 		print("[SERVIDOR] Payload inválido, abortando criação.")
@@ -182,18 +184,21 @@ func handle_create_room(payload: Dictionary, sender_id: int) -> void:
 func handle_join_room(payload:Dictionary, sender_id: int) -> void:
 	var r_id := str(payload.get("room_id", ""))
 	var player_name := str(payload.get("player_name", ""))
-	var player_color := str(payload.get("player_color", "#FFFFFF"))
-	# Garantindo que a cor do jogador é única
-	player_color = _ensure_unique_color(r_id, str(player_color))
-
-	print("[SERVIDOR]: Alguém quer entrar na sala: ", player_name)
-
+	
+	
 	if not rooms.has(r_id):
 		print("[SERVIDOR] Erro: Sala ", r_id, " não encontrada.")
 		return
 
 	var room = rooms[r_id]
 
+	var raw_color = payload.get("player_color", payload.get("color", "#FFFFFF"))
+	var requested_color := _normalize_color(raw_color)
+	print("[SERVIDOR] HANDLE JOIN ROON raw_color=", raw_color, " normalized=", requested_color)
+	var player_final_color = _ensure_unique_color(r_id, requested_color)
+	var color_was_changed: bool = requested_color != player_final_color
+
+	
 	var current_room : String = peer_to_room.get(sender_id, "")
 	#Jogador está em outra sala?
 	if current_room != "" and current_room != r_id:
@@ -220,7 +225,18 @@ func handle_join_room(payload:Dictionary, sender_id: int) -> void:
 	peer_to_room[sender_id] = r_id
 
 	#Atualizando playerState desse jogador
-	_update_player_session(sender_id, player_name, player_color, r_id)
+	_update_player_session(sender_id, player_name, player_final_color, r_id)
+		
+	if color_was_changed:
+		NetworkManager.send_ui_notify_to(
+			sender_id,
+			{
+				"message": "Essa cor já estava em uso. Uma nova foi escolhida automaticamente.",
+				"code": "COLOR_TAKEN"
+			}
+		)		
+		
+	
 	print("[SERVIDOR] Jogador ", player_name, " entrou na sala ", r_id)
 
 	_send_room_info_update(r_id) #atualiza o wait_room quando um novo jogador entrar
@@ -304,21 +320,40 @@ func handle_game_over(payload: Dictionary, sender_id: int) -> void:
 
 	room.status = GameConfig.RoomStatus.FINISHED
 	
-	turn_timer_gen.erase(r_id) # limpa estado do timer dessa sala
-
 	print("[SERVIDOR]FIM DE JOGO NA SALA:", r_id)
 
 	for p_id in room.players:
 		NetworkManager.send_game_over_to(p_id, payload)
 
 	_send_room_info_update(r_id)
+	
+	_clean_up_room(r_id)
 
+func _clean_up_room(room_id:String) -> void:
+	if not rooms.has(room_id):
+		return
+
+	# remove mapeamento peer -> sala
+	for peer_id in peer_to_room.keys():
+		if peer_to_room[peer_id] == room_id:
+			peer_to_room.erase(peer_id)
+			#players.erase(peer_id) 
+
+	# remove timer
+	turn_timer_gen.erase(room_id)
+	# remove a sala
+	rooms.erase(room_id)
+	
 
 #Função para atualizar estado do jogador, pq ele é criado sem alguns atributos.
 func _update_player_session(p_id: int, p_name:String, p_color:String, r_id: String):
+	if not players.has(p_id):
+		print("[SERVER] Player session inexistente para peer:", p_id)
+		return
+	
 	var p_state = players[p_id]
 	p_state.name = p_name
-	p_state.color = p_color
+	p_state.color = _normalize_color(p_color)
 	p_state.room_id = r_id
 
 	#Criando atalho para dicionario de busca rapida
@@ -333,10 +368,14 @@ func _get_used_colors(room_id: String) -> Dictionary:
 	var room = rooms[room_id]
 	for pid in room.players:
 		if players.has(pid):
-			used[str(players[pid].color)] = true
+			var col = players[pid].color
+			used[_normalize_color(col)] = true
 	return used
 
 func _ensure_unique_color(room_id: String, requested_color: String) -> String:
+	print("[SERVIDOR] 	ensure_unique_color requested=", requested_color, " used=", _get_used_colors(room_id).keys())
+
+	requested_color = _normalize_color(requested_color)
 	var used := _get_used_colors(room_id)
 
 	# Se a cor pedida é válida e não está em uso, aceita
@@ -449,6 +488,40 @@ func _begin_game(room_id: String):
 
 	for player_id in room.players:
 		NetworkManager.send_start_game_to(player_id)
+
 	
 	_restart_turn_timer(room_id) 
 	_send_room_info_update(room_id)
+	
+	
+func _normalize_color(c) -> String:
+	var s := ""
+
+	if typeof(c) == TYPE_COLOR:
+		# garante SEM alpha e SEMPRE com #
+		return ("#" + (c as Color).to_html(false)).to_upper()
+
+	if typeof(c) == TYPE_ARRAY and c.size() >= 3:
+		var a = float(c[3]) if c.size() >= 4 else 1.0
+		return ("#" + Color(float(c[0]), float(c[1]), float(c[2]), a).to_html(false)).to_upper()
+
+	if typeof(c) == TYPE_STRING:
+		s = str(c).strip_edges()
+		if s == "":
+			return "#FFFFFF"
+
+		# remove #
+		if s.begins_with("#"):
+			s = s.substr(1)
+
+		# se vier RRGGBBAA, corta alpha
+		if s.length() == 8:
+			s = s.substr(0, 6)
+
+		# se vier só RRGGBB, ok
+		if s.length() == 6:
+			return ("#" + s).to_upper()
+
+		return "#FFFFFF"
+
+	return "#FFFFFF"

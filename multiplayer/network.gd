@@ -37,6 +37,9 @@ func _ensure_connected() -> bool:
 	return multiplayer.multiplayer_peer != null and \
 		multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
 
+func is_client_connected() -> bool:
+	return _ensure_connected() and not multiplayer.is_server()
+
 
 func start_dedicated_server(port: int):
 	var peer = WebSocketMultiplayerPeer.new()
@@ -169,6 +172,9 @@ func send_broadcast_move_to(peer_id: int, move_data: Dictionary) -> void:
 func send_game_over_to(peer_id:int, payload:Dictionary): 
 	rpc_id(peer_id, "rpc_broadcast_game_over", payload)
 
+func send_ui_notify_to(peer_id: int, payload: Dictionary) -> void:
+	rpc_id(peer_id, "rpc_ui_notify", payload)
+
 # --- RPC: CLIENTE -> SERVIDOR ---
 @rpc("any_peer", "call_remote", "reliable")
 func rpc_request_create_room(payload: Dictionary):
@@ -194,6 +200,15 @@ func rpc_request_room_list():
 func rpc_request_game_over(payload: Dictionary):
 	if multiplayer.is_server() and server_node:
 		server_node.handle_game_over(payload, multiplayer.get_remote_sender_id())
+		
+@rpc("authority", "reliable")
+func rpc_ui_notify(payload: Dictionary) -> void:
+	if multiplayer.is_server():
+		return
+	Global.push_ui_event(
+		payload.get("message", ""),
+		payload.get("code", "")
+	)
 
 
 
