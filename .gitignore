@@ -1,3 +1,11 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
+
+# exports/builds
+*.exe
+*.x86_64
+*.pck
+exports/
+build/
+dist/
