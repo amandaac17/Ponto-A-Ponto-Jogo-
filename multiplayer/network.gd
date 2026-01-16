@@ -37,6 +37,9 @@ func _ensure_connected() -> bool:
 	return multiplayer.multiplayer_peer != null and \
 		multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
 
+func is_client_connected() -> bool:
+	return _ensure_connected() and not multiplayer.is_server()
+
 
 func start_dedicated_server(port: int):
 	var peer = WebSocketMultiplayerPeer.new()

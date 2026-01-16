@@ -186,6 +186,11 @@ func _players_list_to_dict(list_data: Array) -> Dictionary:
 #-------------------------
 # Conexões
 #------------------------
+
+func is_connected_to_server() -> bool:
+	return network != null and network.is_client_connected()
+
+
 func connect_with_retry(ip:String, port: int) -> void:
 	_last_ip = ip
 	_last_port = port
