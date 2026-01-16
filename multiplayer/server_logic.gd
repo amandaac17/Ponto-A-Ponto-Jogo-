@@ -10,6 +10,10 @@ var rooms: Dictionary = {}    # {room_id(String): RoomState}
 var peer_to_room: Dictionary = {}  # Atalho mais rápido entre salas e jogadores, peer_id(int): room_id (String) }
 var turn_timer_gen: Dictionary = {} # { room_id: int }
 
+
+	
+
+
 # Cores disponíveis
 const AVAILABLE_COLORS: Array[String] = [
 	"#FB5677",
@@ -129,6 +133,10 @@ func _on_peer_disconnected(id: int):
 # ---- Lógica da Sala ----
 
 func handle_create_room(payload: Dictionary, sender_id: int) -> void:
+	if not players.has(sender_id):
+		players[sender_id] = RoomState.PlayerState.new(sender_id, "Aguardando...", "", "#FFFFFF")
+
+	
 	print("[SERVIDOR] PEDIDO DE CRIAÇÃO DE SALA RECEBIDO. PAYLOAD: ", payload)
 
 	var r_id := str(payload.get("room_id", "ERRO_SEM_NOME"))
@@ -304,18 +312,37 @@ func handle_game_over(payload: Dictionary, sender_id: int) -> void:
 
 	room.status = GameConfig.RoomStatus.FINISHED
 	
-	turn_timer_gen.erase(r_id) # limpa estado do timer dessa sala
-
 	print("[SERVIDOR]FIM DE JOGO NA SALA:", r_id)
 
 	for p_id in room.players:
 		NetworkManager.send_game_over_to(p_id, payload)
 
 	_send_room_info_update(r_id)
+	
+	_clean_up_room(r_id)
 
+func _clean_up_room(room_id:String) -> void:
+	if not rooms.has(room_id):
+		return
+
+	# remove mapeamento peer -> sala
+	for peer_id in peer_to_room.keys():
+		if peer_to_room[peer_id] == room_id:
+			peer_to_room.erase(peer_id)
+			#players.erase(peer_id) 
+
+	# remove timer
+	turn_timer_gen.erase(room_id)
+	# remove a sala
+	rooms.erase(room_id)
+	
 
 #Função para atualizar estado do jogador, pq ele é criado sem alguns atributos.
 func _update_player_session(p_id: int, p_name:String, p_color:String, r_id: String):
+	if not players.has(p_id):
+		print("[SERVER] Player session inexistente para peer:", p_id)
+		return
+	
 	var p_state = players[p_id]
 	p_state.name = p_name
 	p_state.color = p_color
@@ -449,6 +476,7 @@ func _begin_game(room_id: String):
 
 	for player_id in room.players:
 		NetworkManager.send_start_game_to(player_id)
+
 	
 	_restart_turn_timer(room_id) 
 	_send_room_info_update(room_id)
